@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+X-Nemo-Application-Type=silica-qt5
+Icon=ru.ludomania.app.LudomaniaApp
+Exec=/usr/bin/ru.ludomania.app.LudomaniaApp
+Name=Ludomania App
+Name[ru]=Лудомания Апп
+
+[X-Application]
+Permissions=
+OrganizationName=ru.ludomania.app
+ApplicationName=LudomaniaApp
+ExecDBus=/usr/bin/ru.ludomania.app.LudomaniaApp
