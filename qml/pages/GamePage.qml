@@ -4,6 +4,17 @@ import Sailfish.Silica 1.0
 Page {
     id: page
 
+    backgroundColor: "#0D0D0D"
+
+    palette.colorScheme: Theme.LightOnDark
+    palette.primaryColor: "#F5F5F5"
+    palette.secondaryColor: "#9E9E9E"
+    palette.highlightColor: "#FF9000"
+    palette.secondaryHighlightColor: "#FFB24D"
+    palette.highlightBackgroundColor: "#FF9000"
+    palette.highlightDimmerColor: "#7A4500"
+    palette.overlayBackgroundColor: "#0D0D0D"
+
     allowedOrientations: Orientation.Portrait
 
     property bool spinning: false
@@ -14,17 +25,9 @@ Page {
     property var pendingColumns: []
     property int reelsStopped: 0
 
-    // Порядок строго как enum Image в slotmachine.h: id = index + 1
     readonly property var symbolNames: [
-        "heel",
-        "bucks",
-        "glassofwine",
-        "diamond",
-        "goldbar",
-        "luxurycar",
-        "luckyseven",
-        "vipcard",
-        "lion"
+        "heel", "bucks", "glassofwine", "diamond",
+        "goldbar", "luxurycar", "luckyseven", "vipcard", "lion"
     ]
     readonly property int symbolCount: symbolNames.length
 
@@ -46,6 +49,7 @@ Page {
 
             PageHeader {
                 title: qsTr("Игровой автомат")
+                // titleColor: "#FF9000" — можно добавить, если нужно выделить заголовок
             }
 
             Column {
@@ -54,7 +58,7 @@ Page {
                 Label {
                     x: Theme.horizontalPageMargin
                     text: qsTr("Кредиты: %1").arg(page.credits)
-                    color: Theme.highlightColor
+                    color: "#FF9000"
                     font.pixelSize: Theme.fontSizeExtraLarge
                 }
 
@@ -63,7 +67,7 @@ Page {
                     text: page.betAmount > 0
                           ? qsTr("Ставка: %1 кредитов").arg(page.betAmount)
                           : qsTr("Ставка не выбрана")
-                    color: Theme.secondaryColor
+                    color: "#9E9E9E"
                     font.pixelSize: Theme.fontSizeSmall
                 }
             }
@@ -77,11 +81,11 @@ Page {
                     width: reelsRow.width + page.reelGap * 2
                     height: reelsRow.height + page.reelGap * 2
                     radius: Theme.paddingLarge
-                    color: Qt.rgba(0, 0, 0, 0.25)
-                    border.width: page.hasResult && page.lastWinnings > 0 ? 3 : 1
+                    color: "#0D0D0D"
+                    border.width: page.hasResult && page.lastWinnings > 0 ? 3 : 0
                     border.color: page.hasResult && page.lastWinnings > 0
-                                  ? Theme.highlightColor
-                                  : Theme.secondaryColor
+                              ? "#FF9000"
+                              : "rgba(255, 255, 255, 0.05)"
                 }
 
                 Row {
@@ -108,11 +112,7 @@ Page {
                             width: page.reelWidth
                             height: page.reelHeight
                             radius: Theme.paddingMedium
-                            color: "#141414"
-                            border.width: 1
-                            border.color: page.hasResult && page.lastWinnings > 0
-                                          ? Theme.highlightColor
-                                          : Theme.secondaryColor
+                            color: "#0D0D0D"
                             clip: true
 
                             ListView {
@@ -133,79 +133,21 @@ Page {
                                         width: Math.min(parent.width, parent.height) * 0.8
                                         height: width
                                         source: "../images/"
-                                                + page.symbolNames[index % page.symbolCount]
-                                                + ".png"
+                                                    + page.symbolNames[index % page.symbolCount]
+                                                    + ".png"
                                         fillMode: Image.PreserveAspectFit
                                         smooth: true
                                     }
                                 }
                             }
 
-                            // Бесконечное вращение
-                            NumberAnimation {
-                                id: idleSpin
-                                target: stripView
-                                property: "contentY"
-                                duration: 800
-                                loops: Animation.Infinite
-                                easing.type: Easing.Linear
-                            }
+                            NumberAnimation { id: idleSpin; target: stripView; property: "contentY"; duration: 800; loops: Animation.Infinite; easing.type: Easing.Linear }
+                            NumberAnimation { id: stopSpinAnim; target: stripView; property: "contentY"; duration: 800; easing.type: Easing.OutCubic; onStopped: { if (!reel.settling) return; reel.settling = false; stripView.contentY = stripView.contentY % reel.cycleH; reel.stopped() } }
 
-                            // Плавная остановка
-                            NumberAnimation {
-                                id: stopSpinAnim
-                                target: stripView
-                                property: "contentY"
-                                duration: 800
-                                easing.type: Easing.OutCubic
-
-                                onStopped: {
-                                    if (!reel.settling)
-                                        return
-
-                                    reel.settling = false
-                                    // Сдвиг на целое число циклов не меняет картинку
-                                    stripView.contentY = stripView.contentY % reel.cycleH
-                                    reel.stopped()
-                                }
-                            }
-
-                            Component.onCompleted: {
-                                stripView.contentY = phaseFor(reel.reelIndex)
-                            }
-
-                            function phaseFor(symbolIndex) {
-                                var n = page.symbolCount
-                                var normalized = ((symbolIndex - 1) % n + n) % n
-                                return normalized * rowH
-                            }
-
-                            function startSpin() {
-                                settling = false
-                                stopSpinAnim.stop()
-
-                                // Убираем накопленные обороты, визуально ничего не меняется
-                                stripView.contentY = stripView.contentY % cycleH
-
-                                idleSpin.from = stripView.contentY
-                                idleSpin.to = stripView.contentY + 2 * cycleH
-                                idleSpin.start()
-                            }
-
-                            function stopSpin(symbolIndex) {
-                                idleSpin.stop()
-
-                                var base = stripView.contentY
-                                var phase = phaseFor(symbolIndex)
-                                var cyclesAhead = Math.ceil(
-                                    (base + 2 * cycleH - phase) / cycleH)
-                                var target = phase + cyclesAhead * cycleH
-
-                                settling = true
-                                stopSpinAnim.from = base
-                                stopSpinAnim.to = target
-                                stopSpinAnim.start()
-                            }
+                            Component.onCompleted: stripView.contentY = phaseFor(reel.reelIndex)
+                            function phaseFor(symbolIndex) { var n = page.symbolCount; var normalized = ((symbolIndex - 1) % n + n) % n; return normalized * rowH }
+                            function startSpin() { settling = false; stopSpinAnim.stop(); stripView.contentY = stripView.contentY + 2 * cycleH; idleSpin.from = stripView.contentY; idleSpin.to = stripView.contentY + 2 * cycleH; idleSpin.start() }
+                            function stopSpin(symbolIndex) { idleSpin.stop(); var base = stripView.contentY; var phase = phaseFor(symbolIndex); var cyclesAhead = Math.ceil((base + 2 * cycleH - phase) / cycleH); var target = phase + cyclesAhead * cycleH; settling = true; stopSpinAnim.from = base; stopSpinAnim.to = target; stopSpinAnim.start() }
                         }
                     }
                 }
@@ -219,22 +161,32 @@ Page {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: Theme.paddingMedium
 
+                    // Кнопки ставок: цвета хэксами, border.width удален
                     Button {
-                        width: (page.width - Theme.horizontalPageMargin * 2
-                                - Theme.paddingMedium) / 2
+                        width: (page.width - Theme.horizontalPageMargin * 2 - Theme.paddingMedium) / 2
                         height: Theme.itemSizeMedium
                         text: "-10"
                         enabled: !page.spinning && page.betAmount > 0
                         onClicked: page.addBet(-10)
+                        backgroundColor: "#161616"
+                        color: "#FF9000"
+                        highlightBackgroundColor: "#FFB24D"
+                        highlightColor: "#0D0D0D"
+                        border.color: "#FF9000"
+                        // border.width удален (в SDK 5.8 это вызывает ошибку "width not a member")
                     }
 
                     Button {
-                        width: (page.width - Theme.horizontalPageMargin * 2
-                                - Theme.paddingMedium) / 2
+                        width: (page.width - Theme.horizontalPageMargin * 2 - Theme.paddingMedium) / 2
                         height: Theme.itemSizeMedium
                         text: "+10"
                         enabled: !page.spinning
                         onClicked: page.addBet(10)
+                        backgroundColor: "#161616"
+                        color: "#FF9000"
+                        highlightBackgroundColor: "#FFB24D"
+                        highlightColor: "#0D0D0D"
+                        border.color: "#FF9000"
                     }
                 }
 
@@ -243,58 +195,32 @@ Page {
                     spacing: Theme.paddingMedium
 
                     Button {
-                        width: (page.width - Theme.horizontalPageMargin * 2
-                                - Theme.paddingMedium) / 2
+                        width: (page.width - Theme.horizontalPageMargin * 2 - Theme.paddingMedium) / 2
                         height: Theme.itemSizeMedium
                         text: "+100"
                         enabled: !page.spinning
                         onClicked: page.addBet(100)
+                        backgroundColor: "#161616"
+                        color: "#FF9000"
+                        highlightBackgroundColor: "#FFB24D"
+                        highlightColor: "#0D0D0D"
+                        border.color: "#FF9000"
                     }
 
                     Button {
-                        width: (page.width - Theme.horizontalPageMargin * 2
-                                - Theme.paddingMedium) / 2
+                        width: (page.width - Theme.horizontalPageMargin * 2 - Theme.paddingMedium) / 2
                         height: Theme.itemSizeMedium
                         text: "+1000"
                         enabled: !page.spinning
                         onClicked: page.addBet(1000)
+                        backgroundColor: "#161616"
+                        color: "#FF9000"
+                        highlightBackgroundColor: "#FFB24D"
+                        highlightColor: "#0D0D0D"
+                        border.color: "#FF9000"
                     }
                 }
             }
-
-            /*Item {
-                width: parent.width
-                height: Theme.itemSizeMedium
-
-                Row {
-                    anchors.centerIn: parent
-                    spacing: Theme.paddingMedium
-
-                    Button {
-                        width: (page.width - Theme.horizontalPageMargin * 2
-                                - Theme.paddingMedium) / 2
-                        height: Theme.itemSizeMedium
-                        text: qsTr("+1 кредит")
-                        enabled: !page.spinning
-                        onClicked: {
-                            slotMachine.insertcoin()
-                            page.refreshCredits()
-                        }
-                    }
-
-                    Button {
-                        width: (page.width - Theme.horizontalPageMargin * 2
-                                - Theme.paddingMedium) / 2
-                        height: Theme.itemSizeMedium
-                        text: qsTr("+80 кредитов")
-                        enabled: !page.spinning
-                        onClicked: {
-                            slotMachine.insertbill(20)
-                            page.refreshCredits()
-                        }
-                    }
-                }
-            }*/
 
             Button {
                 x: Theme.horizontalPageMargin
@@ -303,6 +229,12 @@ Page {
                 text: page.spinning ? qsTr("Крутится…") : qsTr("Крутить")
                 enabled: !page.spinning && page.betAmount > 0 && page.credits >= page.betAmount
                 onClicked: page.spin()
+                backgroundColor: "#FF9000"
+                color: "#0D0D0D"
+                highlightBackgroundColor: "#FFB24D"
+                highlightColor: "#0D0D0D"
+                border.color: "transparent"
+                implicitHeight: Theme.itemSizeMedium
             }
 
             Label {
@@ -319,93 +251,39 @@ Page {
                         : (page.betAmount <= 0
                            ? qsTr("Выберите ставку")
                            : page.credits < page.betAmount
-                             ? qsTr("Недостаточно кредитов — уменьшите ставку")
-                             : qsTr("Нажмите «Крутить»"))
-                color: page.hasResult && page.lastWinnings > 0
-                       ? Theme.highlightColor
-                       : Theme.secondaryColor
+                              ? qsTr("Недостаточно кредитов — уменьшите ставку")
+                              : qsTr("Нажмите «Крутить»"))
+                color: page.hasResult && page.lastWinnings > 0 ? "#FF9000" : "#9E9E9E"
                 font.pixelSize: Theme.fontSizeMedium
             }
         }
     }
 
-    Timer {
-        id: reelStopTimer1
-        interval: 700
-        onTriggered: page.stopReel(0)
-    }
+    Timer { id: reelStopTimer1; interval: 700; onTriggered: page.stopReel(0) }
+    Timer { id: reelStopTimer2; interval: 1050; onTriggered: page.stopReel(1) }
+    Timer { id: reelStopTimer3; interval: 1400; onTriggered: page.stopReel(2) }
 
-    Timer {
-        id: reelStopTimer2
-        interval: 1050
-        onTriggered: page.stopReel(1)
-    }
-
-    Timer {
-        id: reelStopTimer3
-        interval: 1400
-        onTriggered: page.stopReel(2)
-    }
-
-    function refreshCredits() {
-        page.credits = slotMachine.getCredits()
-    }
-
+    function refreshCredits() { page.credits = slotMachine.getCredits() }
     function addBet(delta) {
-        if (page.spinning)
-            return
-
+        if (page.spinning) return
         page.betAmount = Math.max(0, page.betAmount + delta)
-        page.hasResult = false
-        page.lastWinnings = 0
+        page.hasResult = false; page.lastWinnings = 0
     }
-
     function spin() {
-        if (page.spinning)
-            return
-
-        if (page.betAmount <= 0)
-            return
-
-        if (page.credits < page.betAmount)
-            return
-
-        page.spinning = true
-        page.hasResult = false
-        page.lastWinnings = 0
-        page.pendingColumns = []
-        page.reelsStopped = 0
-
-        for (var i = 0; i < reelsRepeater.count; ++i)
-            reelsRepeater.itemAt(i).startSpin()
-
-        slotMachine.bet(page.betAmount)
-        slotMachine.spin()
-
-        page.pendingColumns = slotMachine.getScreen()
-        page.lastWinnings = slotMachine.getLastWinnings()
-        page.refreshCredits()
-
-        reelStopTimer1.start()
-        reelStopTimer2.start()
-        reelStopTimer3.start()
+        if (page.spinning) return
+        if (page.betAmount <= 0) return
+        if (page.credits < page.betAmount) return
+        page.spinning = true; page.hasResult = false; page.lastWinnings = 0; page.pendingColumns = []; page.reelsStopped = 0
+        for (var i = 0; i < reelsRepeater.count; ++i) reelsRepeater.itemAt(i).startSpin()
+        slotMachine.bet(page.betAmount); slotMachine.spin()
+        page.pendingColumns = slotMachine.getScreen(); page.lastWinnings = slotMachine.getLastWinnings(); page.refreshCredits()
+        reelStopTimer1.start(); reelStopTimer2.start(); reelStopTimer3.start()
     }
-
     function stopReel(reelIndex) {
-        if (reelIndex >= page.pendingColumns.length)
-            return
-
+        if (reelIndex >= page.pendingColumns.length) return
         var centerId = page.pendingColumns[reelIndex][1]
         var reelItem = reelsRepeater.itemAt(reelIndex)
-        if (reelItem)
-            reelItem.stopSpin(centerId - 1)
+        if (reelItem) reelItem.stopSpin(centerId - 1)
     }
-
-    function onReelStopped() {
-        page.reelsStopped += 1
-        if (page.reelsStopped >= 3) {
-            page.spinning = false
-            page.hasResult = true
-        }
-    }
+    function onReelStopped() { page.reelsStopped += 1; if (page.reelsStopped >= 3) { page.spinning = false; page.hasResult = true } }
 }
