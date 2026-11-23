@@ -7,7 +7,7 @@ Page {
     allowedOrientations: Orientation.Portrait
 
     property bool spinning: false
-    property int betLines: 1
+    property int betAmount: 0
     property int credits: 0
     property bool hasResult: false
     property int lastWinnings: 0
@@ -60,7 +60,9 @@ Page {
 
                 Label {
                     x: Theme.horizontalPageMargin
-                    text: qsTr("Ставка: %1 линий").arg(page.betLines)
+                    text: page.betAmount > 0
+                          ? qsTr("Ставка: %1 кредитов").arg(page.betAmount)
+                          : qsTr("Ставка не выбрана")
                     color: Theme.secondaryColor
                     font.pixelSize: Theme.fontSizeSmall
                 }
@@ -209,55 +211,58 @@ Page {
                 }
             }
 
-            Item {
-                id: betSelector
-
-                readonly property real cellWidth: Math.min(
-                    Theme.itemSizeSmall * 0.8,
-                    (page.width - Theme.horizontalPageMargin * 2
-                     - 4 * Theme.paddingSmall) / 5)
-
+            Column {
                 width: parent.width
-                height: Theme.itemSizeSmall * 0.65
+                spacing: Theme.paddingSmall
 
                 Row {
-                    anchors.centerIn: parent
-                    spacing: Theme.paddingSmall
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: Theme.paddingMedium
 
-                    Repeater {
-                        model: 5
+                    Button {
+                        width: (page.width - Theme.horizontalPageMargin * 2
+                                - Theme.paddingMedium) / 2
+                        height: Theme.itemSizeMedium
+                        text: "-10"
+                        enabled: !page.spinning && page.betAmount > 0
+                        onClicked: page.addBet(-10)
+                    }
 
-                        Rectangle {
-                            width: betSelector.cellWidth
-                            height: betSelector.height
-                            radius: height / 2
-                            color: "transparent"
-                            border.width: page.betLines === index + 1 ? 2 : 1
-                            border.color: page.betLines === index + 1
-                                          ? Theme.highlightColor
-                                          : Theme.secondaryColor
-                            opacity: page.spinning ? 0.4 : 1.0
+                    Button {
+                        width: (page.width - Theme.horizontalPageMargin * 2
+                                - Theme.paddingMedium) / 2
+                        height: Theme.itemSizeMedium
+                        text: "+10"
+                        enabled: !page.spinning
+                        onClicked: page.addBet(10)
+                    }
+                }
 
-                            Label {
-                                anchors.centerIn: parent
-                                text: index + 1
-                                color: page.betLines === index + 1
-                                       ? Theme.highlightColor
-                                       : Theme.primaryColor
-                                font.pixelSize: Theme.fontSizeSmall
-                            }
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: Theme.paddingMedium
 
-                            MouseArea {
-                                anchors.fill: parent
-                                enabled: !page.spinning
-                                onClicked: page.betLines = index + 1
-                            }
-                        }
+                    Button {
+                        width: (page.width - Theme.horizontalPageMargin * 2
+                                - Theme.paddingMedium) / 2
+                        height: Theme.itemSizeMedium
+                        text: "+100"
+                        enabled: !page.spinning
+                        onClicked: page.addBet(100)
+                    }
+
+                    Button {
+                        width: (page.width - Theme.horizontalPageMargin * 2
+                                - Theme.paddingMedium) / 2
+                        height: Theme.itemSizeMedium
+                        text: "+1000"
+                        enabled: !page.spinning
+                        onClicked: page.addBet(1000)
                     }
                 }
             }
 
-            Item {
+            /*Item {
                 width: parent.width
                 height: Theme.itemSizeMedium
 
@@ -289,14 +294,14 @@ Page {
                         }
                     }
                 }
-            }
+            }*/
 
             Button {
                 x: Theme.horizontalPageMargin
                 width: page.width - Theme.horizontalPageMargin * 2
                 height: Theme.itemSizeMedium
                 text: page.spinning ? qsTr("Крутится…") : qsTr("Крутить")
-                enabled: !page.spinning && page.credits >= page.betLines
+                enabled: !page.spinning && page.betAmount > 0 && page.credits >= page.betAmount
                 onClicked: page.spin()
             }
 
@@ -311,9 +316,11 @@ Page {
                         ? (page.lastWinnings > 0
                            ? qsTr("Выигрыш: %1 кредитов!").arg(page.lastWinnings)
                            : qsTr("Выигрыша нет. Попробуйте ещё раз."))
-                        : (page.credits < page.betLines
-                           ? qsTr("Недостаточно кредитов — добавьте ещё")
-                           : qsTr("Выберите количество линий и нажмите «Крутить»"))
+                        : (page.betAmount <= 0
+                           ? qsTr("Выберите ставку")
+                           : page.credits < page.betAmount
+                             ? qsTr("Недостаточно кредитов — уменьшите ставку")
+                             : qsTr("Нажмите «Крутить»"))
                 color: page.hasResult && page.lastWinnings > 0
                        ? Theme.highlightColor
                        : Theme.secondaryColor
@@ -344,11 +351,23 @@ Page {
         page.credits = slotMachine.getCredits()
     }
 
+    function addBet(delta) {
+        if (page.spinning)
+            return
+
+        page.betAmount = Math.max(0, page.betAmount + delta)
+        page.hasResult = false
+        page.lastWinnings = 0
+    }
+
     function spin() {
         if (page.spinning)
             return
 
-        if (page.credits < page.betLines)
+        if (page.betAmount <= 0)
+            return
+
+        if (page.credits < page.betAmount)
             return
 
         page.spinning = true
@@ -360,7 +379,7 @@ Page {
         for (var i = 0; i < reelsRepeater.count; ++i)
             reelsRepeater.itemAt(i).startSpin()
 
-        slotMachine.bet(page.betLines)
+        slotMachine.bet(page.betAmount)
         slotMachine.spin()
 
         page.pendingColumns = slotMachine.getScreen()

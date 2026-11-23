@@ -23,6 +23,7 @@ set(SOURCES
     qml/pages/MainPage.qml
     qml/pages/GamePage.qml
     src/main.cpp
+    qml/components/AppTheme.qml
 )
 
 set(CMAKE_SKIP_RPATH FALSE)
@@ -34,7 +35,8 @@ add_executable(${PROJECT_NAME} ${SOURCES} ${QmFiles}
 
     slotmachine.h
 
-    wheel.h)
+    wheel.h
+    qml/components/AppTheme.qml)
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     $<$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>:QT_QML_DEBUG>
 )

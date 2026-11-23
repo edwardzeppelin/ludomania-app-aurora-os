@@ -5,6 +5,12 @@
 #include <QDebug>
 #include <QVariantList>
 
+#include <QStandardPaths>
+#include <QDir>
+#include <QFile>
+#include <QSaveFile>
+#include <QDataStream>
+
 #include "wheel.h"
 
 class Machine: public QObject
@@ -35,6 +41,7 @@ public:
 
     Q_INVOKABLE int getCredits() {return credits; }
     Q_INVOKABLE int getLastWinnings() {return lastWinnings; }
+
     Q_INVOKABLE QVariantList getScreen() {
         QVariantList columns;
         for (int col = 0; col < 3; col++){
@@ -47,15 +54,35 @@ public:
         return columns;
     }
 
+    Q_INVOKABLE int getSpinsWithoutTriple() { return spinsWithoutTriple; }
+
+    Q_INVOKABLE int getBoostChance() {
+        if (spinsWithoutTriple < 7)
+            return 0;
+
+        int chance = 25 + 25 * (spinsWithoutTriple - 7);
+        return chance > 100 ? 100 : chance;
+    }
+
 private:
     void loadscreen(int, QVector<int>);
     void checkwinnings();
+    void forceTriple();
     int checkline(int line[3]);
 
     int credits;
     int betAmount;
     int lastWinnings;
+    int spinsWithoutTriple;
     int screen[3][3];
+
+    QString balanceFilePath() const;
+    void loadBalance();
+    void saveBalance();
+
+    static const quint32 SAVE_MAGIC = 0x4C55444F;
+    static const quint32 SAVE_VERSION = 1;
+    static const int START_CREDITS = 1000;
 
     Wheel *wheels[3];
 };
@@ -65,6 +92,8 @@ inline Machine::Machine(QObject* parent) : QObject(parent) {
     credits = 0;
     betAmount = 0;
     lastWinnings = 0;
+    spinsWithoutTriple = 0;
+    loadBalance();
 
     wheels[0] = new Wheel();
     wheels[1] = new Wheel();
@@ -79,6 +108,7 @@ inline Machine::Machine(QObject* parent) : QObject(parent) {
 
 
 inline Machine::~Machine() {
+    saveBalance();
     delete(wheels[0]);
     delete(wheels[1]);
     delete(wheels[2]);
@@ -98,10 +128,33 @@ inline void Machine::spin() {
         loadscreen(1, column2);
         loadscreen(2, column3);
 
+        ++spinsWithoutTriple;
+
+        if (spinsWithoutTriple >= 7) {
+            int chance = 25 + 25 * (spinsWithoutTriple - 7);
+            if (chance > 100)
+                chance = 100;
+
+            if ((qrand() % 100) < chance) {
+                qDebug() << "BOOST! chance =" << chance << "%";
+                forceTriple();
+            }
+        }
+
         printscreen();
         checkwinnings();
 
+        if (lastWinnings > 0)
+            spinsWithoutTriple = 0;
+
         betAmount = 0;
+
+        if (credits <= 0) {
+            credits = START_CREDITS;
+            qDebug() << "Balance is empty, adding" << START_CREDITS << "credits.";
+        }
+
+        saveBalance();
     }
     else { qDebug() << "Please make a bet before spinning."; }
 }
@@ -123,15 +176,15 @@ inline void Machine::printscreen(){
     }
 }
 
-inline void Machine::bet(int lines) {
-    if ((lines < 1) || (lines > 5)) {
-        qDebug() << "You may only bet between 1 and 5 lines. Please try again." ;
+inline void Machine::bet(int amount) {
+    if (amount < 1) {
+        qDebug() << "You may only bet 1 credit or more. Please try again.";
     }
-    else if ((credits - lines) < 0) {
+    else if (amount > credits) {
         qDebug() << "You have " << credits << " credits available. Try adding more money.";
     }
     else {
-        betAmount = lines;
+        betAmount = amount;
         credits -= betAmount;
     }
 }
@@ -156,15 +209,15 @@ inline void Machine::checkwinnings() {
     int lineValues[3];
     int winnings = 0;
 
-    if (betAmount >= 1) {
+    if (betAmount > 0) {
         for (int i = 0; i < 3; i++) {
-            lineValues[i] = screen[1][i];
+            lineValues[i] = screen[i][i];
         }
 
         winnings += checkline(lineValues);
     }
 
-    if (betAmount >= 2) {
+    if (betAmount > 0) {
         for (int i = 0; i < 3; i++) {
             lineValues[i] = screen[0][i];
         }
@@ -172,7 +225,7 @@ inline void Machine::checkwinnings() {
         winnings += checkline(lineValues);
     }
 
-    if (betAmount >= 3) {
+    if (betAmount > 0) {
         for (int i = 0; i < 3; i++) {
             lineValues[i] = screen[2][i];
         }
@@ -180,7 +233,7 @@ inline void Machine::checkwinnings() {
         winnings += checkline(lineValues);
     }
 
-    if (betAmount >= 4) {
+    if (betAmount > 0) {
         for (int i = 0; i < 3; i++) {
             lineValues[i] = screen[i][i];
         }
@@ -188,13 +241,15 @@ inline void Machine::checkwinnings() {
         winnings += checkline(lineValues);
     }
 
-    if (betAmount >= 5) {
+    if (betAmount > 0) {
         for (int i = 2; i >= 0; i--) {
-            lineValues[i] = screen[i][i];
+            lineValues[i] = screen[2 - i][i];
         }
 
         winnings += checkline(lineValues);
     }
+
+    winnings = winnings * betAmount / 5;
 
     lastWinnings = winnings;
 
@@ -210,17 +265,98 @@ inline void Machine::checkwinnings() {
 
 inline int Machine::checkline(int line[3]) {
 
-    if (line[0] == this->luckyseven && line[1] == this->luckyseven && line[2] == this->luckyseven) {return 777; }
-    if (line[0] == this->heel && line[1] == this->heel && line[2] == this->heel) {return 1000; }
-    if (line[0] == this->glassofwine && line[1] == this->glassofwine && line[2] == this->glassofwine) {return 500; }
-    if (line[0] == this->diamond && line[1] == this->diamond && line[2] == this->diamond) {return 2000; }
-    if (line[0] == this->goldbar && line[1] == this->goldbar && line[2] == this->goldbar) {return 1500; }
-    if (line[0] == this->luxurycar && line[1] == this->luxurycar && line[2] == this->luxurycar) {return 2500; }
-    if (line[0] == this->bucks && line[1] == this->bucks && line[2] == this->bucks) {return 300; }
-    if (line[0] == this->vipcard && line[1] == this->vipcard && line[2] == this->vipcard) {return 4000; }
-    if (line[0] == this->lion && line[1] == this->lion && line[2] == this->lion) {return 10000; }
+    if (line[0] == this->luckyseven && line[1] == this->luckyseven && line[2] == this->luckyseven) {return 7; }
+    if (line[0] == this->heel && line[1] == this->heel && line[2] == this->heel) {return 10; }
+    if (line[0] == this->glassofwine && line[1] == this->glassofwine && line[2] == this->glassofwine) {return 5; }
+    if (line[0] == this->diamond && line[1] == this->diamond && line[2] == this->diamond) {return 20; }
+    if (line[0] == this->goldbar && line[1] == this->goldbar && line[2] == this->goldbar) {return 15; }
+    if (line[0] == this->luxurycar && line[1] == this->luxurycar && line[2] == this->luxurycar) {return 25; }
+    if (line[0] == this->bucks && line[1] == this->bucks && line[2] == this->bucks) {return 30; }
+    if (line[0] == this->vipcard && line[1] == this->vipcard && line[2] == this->vipcard) {return 40; }
+    if (line[0] == this->lion && line[1] == this->lion && line[2] == this->lion) {return 100; }
 
     return 0;
+}
+
+inline void Machine::forceTriple() {
+    int symbol = (qrand() % 9) + 1;
+
+    int prev = symbol - 1;
+    int next = symbol + 1;
+
+    if (prev < 1)
+        prev = 9;
+    if (next > 9)
+        next = 1;
+
+    for (int col = 0; col < 3; col++) {
+        screen[0][col] = prev;
+        screen[1][col] = symbol;
+        screen[2][col] = next;
+    }
+}
+
+inline QString Machine::balanceFilePath() const {
+    const QString dir = QStandardPaths::writableLocation(
+        QStandardPaths::AppDataLocation);
+
+    if (dir.isEmpty())
+        return QString();
+
+    QDir().mkpath(dir);
+    return dir + QStringLiteral("/balance.bin");
+}
+
+inline void Machine::loadBalance() {
+    const QString path = balanceFilePath();
+
+    if (path.isEmpty()) {
+        credits = START_CREDITS;
+        return;
+    }
+
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        credits = START_CREDITS;
+        saveBalance();
+        return;
+    }
+
+    QDataStream in(&file);
+    quint32 magic = 0;
+    quint32 version = 0;
+    qint32 savedCredits = 0;
+    in >> magic >> version >> savedCredits;
+
+    if (in.status() != QDataStream::Ok
+        || magic != SAVE_MAGIC
+        || version != SAVE_VERSION
+        || savedCredits <= 0) {
+        credits = START_CREDITS;
+        saveBalance();
+        return;
+    }
+
+    credits = savedCredits;
+}
+
+inline void Machine::saveBalance() {
+    const QString path = balanceFilePath();
+
+    if (path.isEmpty())
+        return;
+
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        qDebug() << "Cannot open save file" << path;
+        return;
+    }
+
+    QDataStream out(&file);
+    out << SAVE_MAGIC << SAVE_VERSION << static_cast<qint32>(credits);
+
+    if (!file.commit())
+        qDebug() << "Cannot save balance to" << path;
 }
 
 #endif // SLOTMACHINE_H
