@@ -49,7 +49,7 @@ Page {
 
             PageHeader {
                 title: qsTr("Игровой автомат")
-                // titleColor: "#FF9000" — можно добавить, если нужно выделить заголовок
+                // titleColor: "#FF9000"
             }
 
             Column {
@@ -157,31 +157,30 @@ Page {
                 width: parent.width
                 spacing: Theme.paddingSmall
 
+                // Строка с кнопками по 100
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: Theme.paddingMedium
 
-                    // Кнопки ставок: цвета хэксами, border.width удален
                     Button {
                         width: (page.width - Theme.horizontalPageMargin * 2 - Theme.paddingMedium) / 2
                         height: Theme.itemSizeMedium
-                        text: "-10"
+                        text: "-100"
                         enabled: !page.spinning && page.betAmount > 0
-                        onClicked: page.addBet(-10)
+                        onClicked: page.addBet(-100)
                         backgroundColor: "#161616"
                         color: "#FF9000"
                         highlightBackgroundColor: "#FFB24D"
                         highlightColor: "#0D0D0D"
                         border.color: "#FF9000"
-                        // border.width удален (в SDK 5.8 это вызывает ошибку "width not a member")
                     }
 
                     Button {
                         width: (page.width - Theme.horizontalPageMargin * 2 - Theme.paddingMedium) / 2
                         height: Theme.itemSizeMedium
-                        text: "+10"
+                        text: "+100"
                         enabled: !page.spinning
-                        onClicked: page.addBet(10)
+                        onClicked: page.addBet(100)
                         backgroundColor: "#161616"
                         color: "#FF9000"
                         highlightBackgroundColor: "#FFB24D"
@@ -190,6 +189,7 @@ Page {
                     }
                 }
 
+                // Строка с кнопками по 1000
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: Theme.paddingMedium
@@ -197,9 +197,9 @@ Page {
                     Button {
                         width: (page.width - Theme.horizontalPageMargin * 2 - Theme.paddingMedium) / 2
                         height: Theme.itemSizeMedium
-                        text: "+100"
-                        enabled: !page.spinning
-                        onClicked: page.addBet(100)
+                        text: "-1000"
+                        enabled: !page.spinning && page.betAmount > 0
+                        onClicked: page.addBet(-1000)
                         backgroundColor: "#161616"
                         color: "#FF9000"
                         highlightBackgroundColor: "#FFB24D"
@@ -220,41 +220,42 @@ Page {
                         border.color: "#FF9000"
                     }
                 }
-            }
 
-            Button {
-                x: Theme.horizontalPageMargin
-                width: page.width - Theme.horizontalPageMargin * 2
-                height: Theme.itemSizeMedium
-                text: page.spinning ? qsTr("Крутится…") : qsTr("Крутить")
-                enabled: !page.spinning && page.betAmount > 0 && page.credits >= page.betAmount
-                onClicked: page.spin()
-                backgroundColor: "#FF9000"
-                color: "#0D0D0D"
-                highlightBackgroundColor: "#FFB24D"
-                highlightColor: "#0D0D0D"
-                border.color: "transparent"
-                implicitHeight: Theme.itemSizeMedium
-            }
+                // Крутить
+                Button {
+                    x: Theme.horizontalPageMargin
+                    width: page.width - Theme.horizontalPageMargin * 2
+                    height: Theme.itemSizeMedium
+                    text: page.spinning ? qsTr("Крутится…") : qsTr("Крутить")
+                    enabled: !page.spinning && page.betAmount > 0 && page.credits >= page.betAmount
+                    onClicked: page.spin()
+                    backgroundColor: "#FF9000"
+                    color: "#0D0D0D"
+                    highlightBackgroundColor: "#FFB24D"
+                    highlightColor: "#0D0D0D"
+                    border.color: "transparent"
+                    implicitHeight: Theme.itemSizeMedium
+                }
 
-            Label {
-                x: Theme.horizontalPageMargin
-                width: page.width - Theme.horizontalPageMargin * 2
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                text: page.spinning
-                      ? qsTr("Барабаны крутятся…")
-                      : page.hasResult
-                        ? (page.lastWinnings > 0
-                           ? qsTr("Выигрыш: %1 кредитов!").arg(page.lastWinnings)
-                           : qsTr("Выигрыша нет. Попробуйте ещё раз."))
-                        : (page.betAmount <= 0
-                           ? qsTr("Выберите ставку")
-                           : page.credits < page.betAmount
-                              ? qsTr("Недостаточно кредитов — уменьшите ставку")
-                              : qsTr("Нажмите «Крутить»"))
-                color: page.hasResult && page.lastWinnings > 0 ? "#FF9000" : "#9E9E9E"
-                font.pixelSize: Theme.fontSizeMedium
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: page.width - Theme.horizontalPageMargin * 2
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    text: page.spinning
+                          ? qsTr("Барабаны крутятся…")
+                          : page.hasResult
+                            ? (page.lastWinnings > 0
+                               ? qsTr("Выигрыш: %1 кредитов!").arg(page.lastWinnings)
+                               : qsTr("Выигрыша нет. Попробуйте ещё раз."))
+                            : (page.betAmount <= 0
+                               ? qsTr("Выберите ставку")
+                               : page.credits < page.betAmount
+                                  ? qsTr("Недостаточно кредитов — уменьшите ставку")
+                                  : qsTr("Нажмите «Крутить»"))
+                    color: page.hasResult && page.lastWinnings > 0 ? "#FF9000" : "#9E9E9E"
+                    font.pixelSize: Theme.fontSizeMedium
+                }
             }
         }
     }
@@ -276,7 +277,8 @@ Page {
         page.spinning = true; page.hasResult = false; page.lastWinnings = 0; page.pendingColumns = []; page.reelsStopped = 0
         for (var i = 0; i < reelsRepeater.count; ++i) reelsRepeater.itemAt(i).startSpin()
         slotMachine.bet(page.betAmount); slotMachine.spin()
-        page.pendingColumns = slotMachine.getScreen(); page.lastWinnings = slotMachine.getLastWinnings(); page.refreshCredits()
+        page.pendingColumns = slotMachine.getScreen(); page.lastWinnings = slotMachine.getLastWinnings()
+        // page.refreshCredits() УБРАНО отсюда — баланс не обновляется до остановки барабанов
         reelStopTimer1.start(); reelStopTimer2.start(); reelStopTimer3.start()
     }
     function stopReel(reelIndex) {
@@ -285,5 +287,12 @@ Page {
         var reelItem = reelsRepeater.itemAt(reelIndex)
         if (reelItem) reelItem.stopSpin(centerId - 1)
     }
-    function onReelStopped() { page.reelsStopped += 1; if (page.reelsStopped >= 3) { page.spinning = false; page.hasResult = true } }
+    function onReelStopped() {
+        page.reelsStopped += 1
+        if (page.reelsStopped >= 3) {
+            page.spinning = false
+            page.hasResult = true
+            page.refreshCredits()  // Обновляем баланс только после остановки всех барабанов
+        }
+    }
 }
