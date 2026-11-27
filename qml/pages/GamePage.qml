@@ -32,9 +32,12 @@ Page {
     readonly property int symbolCount: symbolNames.length
 
     readonly property real reelGap: Theme.paddingSmall
+    readonly property real leverSpace: Math.round(page.width * 0.18)
+    readonly property real cabinetWidth: page.width - Theme.horizontalPageMargin * 2 - leverSpace
     readonly property real reelWidth: Math.floor(
-        (page.width - Theme.horizontalPageMargin * 2 - reelGap * 4) / 3)
+        (cabinetWidth - reelGap * 4) / 3)
     readonly property real reelHeight: Math.floor(reelWidth * 1.45)
+    readonly property real cabinetHeight: reelHeight + reelGap * 2
 
     Component.onCompleted: page.refreshCredits()
 
@@ -73,24 +76,27 @@ Page {
             }
 
             Item {
+                id: gameArea
                 width: parent.width
-                height: page.reelHeight + page.reelGap * 2
+                height: page.cabinetHeight
 
                 Rectangle {
-                    anchors.centerIn: parent
-                    width: reelsRow.width + page.reelGap * 2
-                    height: reelsRow.height + page.reelGap * 2
+                    id: cabinet
+                    x: Theme.horizontalPageMargin
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: page.cabinetWidth
+                    height: page.cabinetHeight
                     radius: Theme.paddingLarge
-                    color: "#0D0D0D"
-                    border.width: page.hasResult && page.lastWinnings > 0 ? 3 : 0
+                    color: "#171717"
+                    border.width: page.hasResult && page.lastWinnings > 0 ? 3 : 2
                     border.color: page.hasResult && page.lastWinnings > 0
                               ? "#FF9000"
-                              : "rgba(255, 255, 255, 0.05)"
+                              : "#3F3F3F"
                 }
 
                 Row {
                     id: reelsRow
-                    anchors.centerIn: parent
+                    anchors.centerIn: cabinet
                     spacing: page.reelGap
 
                     Repeater {
@@ -112,7 +118,9 @@ Page {
                             width: page.reelWidth
                             height: page.reelHeight
                             radius: Theme.paddingMedium
-                            color: "#0D0D0D"
+                            color: "#101010"
+                            border.width: 1
+                            border.color: "#2A2A2A"
                             clip: true
 
                             ListView {
@@ -151,6 +159,168 @@ Page {
                         }
                     }
                 }
+
+                Item {
+                    id: lever
+                    anchors.left: cabinet.right
+                    anchors.verticalCenter: cabinet.verticalCenter
+                    width: page.leverSpace
+                    height: page.cabinetHeight
+
+                    readonly property bool canPull: !page.spinning
+                                                     && page.betAmount > 0
+                                                     && page.credits >= page.betAmount
+                    property bool pulling: false
+                    readonly property bool active: canPull || pulling
+
+                    property real restAngle: 8
+                    property real pullAngle: 40
+
+                    opacity: active ? 1.0 : 0.5
+
+                    Rectangle {
+                        id: leverMount
+                        x: 0
+                        y: Math.round(parent.height * 0.70 - Theme.itemSizeSmall / 2)
+                        width: Math.round(Theme.itemSizeSmall * 0.75)
+                        height: Theme.itemSizeSmall
+                        radius: Theme.paddingSmall
+                        color: "#242424"
+                        border.width: 1
+                        border.color: "#4A4A4A"
+
+                        Rectangle {
+                            width: Math.round(Theme.paddingSmall / 2)
+                            height: width
+                            radius: width / 2
+                            x: Math.round(parent.width / 2 - width / 2)
+                            y: Theme.paddingSmall
+                            color: "#5A5A5A"
+                        }
+
+                        Rectangle {
+                            width: Math.round(Theme.paddingSmall / 2)
+                            height: width
+                            radius: width / 2
+                            x: Math.round(parent.width / 2 - width / 2)
+                            y: parent.height - Theme.paddingSmall - height
+                            color: "#5A5A5A"
+                        }
+                    }
+
+                    Item {
+                        id: leverPivot
+                        x: leverMount.x + leverMount.width / 2
+                        y: leverMount.y + leverMount.height / 2
+                        width: 0
+                        height: 0
+
+                        Item {
+                            id: leverArm
+                            property real restY: -height
+                            width: Math.round(Theme.paddingMedium * 0.9)
+                            height: Math.round(page.reelHeight * 0.56)
+                            x: -width / 2
+                            y: restY
+                            rotation: lever.restAngle
+                            transformOrigin: Item.Bottom
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: width / 2
+                                color: "#8A8A8A"
+                                border.width: 1
+                                border.color: "#3A3A3A"
+                            }
+
+                            Rectangle {
+                                x: parent.width * 0.25
+                                y: Theme.paddingSmall
+                                width: Math.max(2, parent.width * 0.18)
+                                height: parent.height - Theme.paddingSmall * 2
+                                radius: width / 2
+                                color: "#C8C8C8"
+                                opacity: 0.55
+                            }
+
+                            Rectangle {
+                                id: leverHandle
+                                width: Math.round(Theme.itemSizeSmall * 0.8)
+                                height: width
+                                radius: width / 2
+                                x: (parent.width - width) / 2
+                                y: -height / 2
+                                color: lever.active ? "#FF9000" : "#7A4500"
+                                border.width: 2
+                                border.color: "#7A4500"
+
+                                Rectangle {
+                                    width: parent.width * 0.35
+                                    height: width
+                                    radius: width / 2
+                                    x: parent.width * 0.2
+                                    y: parent.height * 0.16
+                                    color: "#FFD18A"
+                                    opacity: 0.85
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: Theme.paddingMedium
+                        height: width
+                        radius: width / 2
+                        x: leverPivot.x - width / 2
+                        y: leverPivot.y - height / 2
+                        color: "#4A4A4A"
+                        border.width: 1
+                        border.color: "#1A1A1A"
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: lever.canPull
+                        onClicked: lever.pull()
+                    }
+
+                    SequentialAnimation {
+                        id: leverPullAnim
+                        NumberAnimation {
+                            target: leverArm
+                            property: "rotation"
+                            to: lever.pullAngle
+                            duration: 170
+                            easing.type: Easing.OutQuad
+                        }
+                        ScriptAction { script: page.spin() }
+                        NumberAnimation {
+                            target: leverArm
+                            property: "rotation"
+                            to: lever.restAngle
+                            duration: 420
+                            easing.type: Easing.OutBack
+                        }
+                        onStopped: lever.pulling = false
+                    }
+
+                    function pull() {
+                        if (!canPull || pulling)
+                            return
+                        pulling = true
+                        leverPullAnim.start()
+                    }
+                }
+            }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: page.width - Theme.horizontalPageMargin * 2
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: qsTr("5 линий: 3 ряда и 2 диагонали\nПара — 2/5 ставки · три символа — от 1 до 20 ставок")
+                color: "#6E6E6E"
+                font.pixelSize: Theme.fontSizeExtraSmall
             }
 
             Column {

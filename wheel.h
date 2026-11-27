@@ -2,7 +2,6 @@
 #define WHEEL_H
 
 //#include <QObject>
-#include <QTime>
 #include <QtGlobal>
 #include <QVector>
 
@@ -18,10 +17,6 @@ private:
 };
 
 inline Wheel::Wheel() {
-    qsrand(QTime::currentTime().msec());
-    //QTime currTime = QTime::currentTime();
-    //srand((int)time(currTime));
-
     internalPtr = (qrand() % 9);
 
     for (int i = 0; i < 9; i++) {
@@ -30,7 +25,8 @@ inline Wheel::Wheel() {
 }
 
 inline void Wheel::spin() {
-    int spins = (qrand() % 50) + 10;
+    // 45 is divisible by 9, so the final slot stays uniform.
+    int spins = (qrand() % 45) + 10;
     for (int i = 0; i < spins; i++) {
         internalPtr++;
         if (internalPtr > 8) { internalPtr = 0; }

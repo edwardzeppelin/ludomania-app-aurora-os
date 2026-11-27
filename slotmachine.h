@@ -11,6 +11,7 @@
 #include <QFile>
 #include <QSaveFile>
 #include <QDataStream>
+#include <QDateTime>
 
 #include "wheel.h"
 
@@ -56,27 +57,15 @@ public:
         return columns;
     }
 
-    Q_INVOKABLE int getSpinsWithoutTriple() { return spinsWithoutTriple; }
-
-    Q_INVOKABLE int getBoostChance() {
-        if (spinsWithoutTriple < 7)
-            return 0;
-
-        int chance = 25 + 25 * (spinsWithoutTriple - 7);
-        return chance > 100 ? 100 : chance;
-    }
-
 private:
     void loadscreen(int, QVector<int>);
     void checkwinnings();
-    void forceTriple();
-    int checkline(int line[3]);
+    int checkline(const int line[3]);
     void resetStats();
 
     int credits;
     int betAmount;
     int lastWinnings;
-    int spinsWithoutTriple;
     int screen[3][3];
 
     int totalSpins;
@@ -97,6 +86,8 @@ private:
     void loadBalance();
     void saveBalance();
 
+    static const int PAIR_PAYOUT = 2;
+    static const int LINE_COUNT = 5;
     static const quint32 SAVE_MAGIC = 0x4C55444F;
     static const quint32 SAVE_VERSION = 2;
     static const int START_CREDITS = 1000;
@@ -109,9 +100,12 @@ inline Machine::Machine(QObject* parent) : QObject(parent) {
     credits = 0;
     betAmount = 0;
     lastWinnings = 0;
-    spinsWithoutTriple = 0;
     resetStats();
     loadBalance();
+
+    // Seed the shared RNG once. Previously every Wheel constructor
+    // reseeded it with the same millisecond value.
+    qsrand(static_cast<uint>(QDateTime::currentMSecsSinceEpoch()));
 
     wheels[0] = new Wheel();
     wheels[1] = new Wheel();
@@ -146,24 +140,8 @@ inline void Machine::spin() {
         loadscreen(1, column2);
         loadscreen(2, column3);
 
-        ++spinsWithoutTriple;
-
-        if (spinsWithoutTriple >= 7) {
-            int chance = 25 + 25 * (spinsWithoutTriple - 7);
-            if (chance > 100)
-                chance = 100;
-
-            if ((qrand() % 100) < chance) {
-                qDebug() << "BOOST! chance =" << chance << "%";
-                forceTriple();
-            }
-        }
-
         printscreen();
         checkwinnings();
-
-        if (lastWinnings > 0)
-            spinsWithoutTriple = 0;
 
         ++totalSpins;
         totalBet += betAmount;
@@ -251,50 +229,30 @@ inline void Machine::insertbill(double billAmount) {
 
 
 inline void Machine::checkwinnings() {
-    int lineValues[3];
-    int winnings = 0;
-
-    if (betAmount > 0) {
-        for (int i = 0; i < 3; i++) {
-            lineValues[i] = screen[i][i];
-        }
-
-        winnings += checkline(lineValues);
+    if (betAmount <= 0) {
+        lastWinnings = 0;
+        return;
     }
 
-    if (betAmount > 0) {
-        for (int i = 0; i < 3; i++) {
-            lineValues[i] = screen[0][i];
-        }
+    int units = 0;
 
-        winnings += checkline(lineValues);
+    // Пять линий: три ряда и две диагонали.
+    for (int row = 0; row < 3; ++row) {
+        int lineValues[3];
+        for (int col = 0; col < 3; ++col)
+            lineValues[col] = screen[row][col];
+        units += checkline(lineValues);
     }
 
-    if (betAmount > 0) {
-        for (int i = 0; i < 3; i++) {
-            lineValues[i] = screen[2][i];
-        }
+    int mainDiagonal[3] = { screen[0][0], screen[1][1], screen[2][2] };
+    units += checkline(mainDiagonal);
 
-        winnings += checkline(lineValues);
-    }
+    int antiDiagonal[3] = { screen[2][0], screen[1][1], screen[0][2] };
+    units += checkline(antiDiagonal);
 
-    if (betAmount > 0) {
-        for (int i = 0; i < 3; i++) {
-            lineValues[i] = screen[i][i];
-        }
-
-        winnings += checkline(lineValues);
-    }
-
-    if (betAmount > 0) {
-        for (int i = 2; i >= 0; i--) {
-            lineValues[i] = screen[2 - i][i];
-        }
-
-        winnings += checkline(lineValues);
-    }
-
-    winnings = winnings * betAmount / 5;
+    // Ставка делится между пятью линиями, поэтому выплата
+    // за линию считается в единицах betAmount / 5.
+    const int winnings = units * betAmount / LINE_COUNT;
 
     lastWinnings = winnings;
 
@@ -308,37 +266,29 @@ inline void Machine::checkwinnings() {
     qDebug() << "You have " << credits << " credits left." << endl << endl;
 }
 
-inline int Machine::checkline(int line[3]) {
+inline int Machine::checkline(const int line[3]) {
+    // Любые два одинаковых символа дают 2/5 ставки.
+    // Три одинаковых оплачиваются по таблице ниже.
+    // Точный RTP: (216 * PAIR_PAYOUT + 252) / 729 = 93.83%.
+    if (line[0] == line[1] && line[1] == line[2]) {
+        switch (line[0]) {
+        case glassofwine: return 5;
+        case luckyseven: return 7;
+        case heel: return 10;
+        case goldbar: return 15;
+        case diamond: return 20;
+        case luxurycar: return 25;
+        case bucks: return 30;
+        case vipcard: return 40;
+        case lion: return 100;
+        default: return 0;
+        }
+    }
 
-    if (line[0] == this->luckyseven && line[1] == this->luckyseven && line[2] == this->luckyseven) {return 7; }
-    if (line[0] == this->heel && line[1] == this->heel && line[2] == this->heel) {return 10; }
-    if (line[0] == this->glassofwine && line[1] == this->glassofwine && line[2] == this->glassofwine) {return 5; }
-    if (line[0] == this->diamond && line[1] == this->diamond && line[2] == this->diamond) {return 20; }
-    if (line[0] == this->goldbar && line[1] == this->goldbar && line[2] == this->goldbar) {return 15; }
-    if (line[0] == this->luxurycar && line[1] == this->luxurycar && line[2] == this->luxurycar) {return 25; }
-    if (line[0] == this->bucks && line[1] == this->bucks && line[2] == this->bucks) {return 30; }
-    if (line[0] == this->vipcard && line[1] == this->vipcard && line[2] == this->vipcard) {return 40; }
-    if (line[0] == this->lion && line[1] == this->lion && line[2] == this->lion) {return 100; }
+    if (line[0] == line[1] || line[1] == line[2] || line[0] == line[2])
+        return PAIR_PAYOUT;
 
     return 0;
-}
-
-inline void Machine::forceTriple() {
-    int symbol = (qrand() % 9) + 1;
-
-    int prev = symbol - 1;
-    int next = symbol + 1;
-
-    if (prev < 1)
-        prev = 9;
-    if (next > 9)
-        next = 1;
-
-    for (int col = 0; col < 3; col++) {
-        screen[0][col] = prev;
-        screen[1][col] = symbol;
-        screen[2][col] = next;
-    }
 }
 
 inline QVariantMap Machine::getStatistics() {
