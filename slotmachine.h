@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QDebug>
 #include <QVariantList>
+#include <QVariantMap>
 
 #include <QStandardPaths>
 #include <QDir>
@@ -41,6 +42,7 @@ public:
 
     Q_INVOKABLE int getCredits() {return credits; }
     Q_INVOKABLE int getLastWinnings() {return lastWinnings; }
+    Q_INVOKABLE QVariantMap getStatistics();
 
     Q_INVOKABLE QVariantList getScreen() {
         QVariantList columns;
@@ -69,6 +71,7 @@ private:
     void checkwinnings();
     void forceTriple();
     int checkline(int line[3]);
+    void resetStats();
 
     int credits;
     int betAmount;
@@ -76,12 +79,26 @@ private:
     int spinsWithoutTriple;
     int screen[3][3];
 
+    int totalSpins;
+    int winningSpins;
+    int losingSpins;
+    int currentWinStreak;
+    int bestWinStreak;
+    int currentLossStreak;
+    int worstLossStreak;
+    int refillCount;
+    qint64 totalBet;
+    qint64 totalWon;
+    qint64 biggestBet;
+    qint64 biggestWin;
+    qint64 freeCreditsGranted;
+
     QString balanceFilePath() const;
     void loadBalance();
     void saveBalance();
 
     static const quint32 SAVE_MAGIC = 0x4C55444F;
-    static const quint32 SAVE_VERSION = 1;
+    static const quint32 SAVE_VERSION = 2;
     static const int START_CREDITS = 1000;
 
     Wheel *wheels[3];
@@ -93,6 +110,7 @@ inline Machine::Machine(QObject* parent) : QObject(parent) {
     betAmount = 0;
     lastWinnings = 0;
     spinsWithoutTriple = 0;
+    resetStats();
     loadBalance();
 
     wheels[0] = new Wheel();
@@ -147,10 +165,37 @@ inline void Machine::spin() {
         if (lastWinnings > 0)
             spinsWithoutTriple = 0;
 
+        ++totalSpins;
+        totalBet += betAmount;
+        totalWon += lastWinnings;
+
+        if (betAmount > biggestBet)
+            biggestBet = betAmount;
+        if (lastWinnings > biggestWin)
+            biggestWin = lastWinnings;
+
+        if (lastWinnings > 0) {
+            ++winningSpins;
+            ++currentWinStreak;
+            currentLossStreak = 0;
+
+            if (currentWinStreak > bestWinStreak)
+                bestWinStreak = currentWinStreak;
+        } else {
+            ++losingSpins;
+            ++currentLossStreak;
+            currentWinStreak = 0;
+
+            if (currentLossStreak > worstLossStreak)
+                worstLossStreak = currentLossStreak;
+        }
+
         betAmount = 0;
 
         if (credits <= 0) {
             credits = START_CREDITS;
+            ++refillCount;
+            freeCreditsGranted += START_CREDITS;
             qDebug() << "Balance is empty, adding" << START_CREDITS << "credits.";
         }
 
@@ -296,6 +341,43 @@ inline void Machine::forceTriple() {
     }
 }
 
+inline QVariantMap Machine::getStatistics() {
+    QVariantMap stats;
+
+    stats.insert(QStringLiteral("balance"), credits);
+    stats.insert(QStringLiteral("spins"), totalSpins);
+    stats.insert(QStringLiteral("wins"), winningSpins);
+    stats.insert(QStringLiteral("losses"), losingSpins);
+    stats.insert(QStringLiteral("totalBet"), totalBet);
+    stats.insert(QStringLiteral("totalWon"), totalWon);
+    stats.insert(QStringLiteral("biggestBet"), biggestBet);
+    stats.insert(QStringLiteral("biggestWin"), biggestWin);
+    stats.insert(QStringLiteral("currentWinStreak"), currentWinStreak);
+    stats.insert(QStringLiteral("bestWinStreak"), bestWinStreak);
+    stats.insert(QStringLiteral("currentLossStreak"), currentLossStreak);
+    stats.insert(QStringLiteral("worstLossStreak"), worstLossStreak);
+    stats.insert(QStringLiteral("refills"), refillCount);
+    stats.insert(QStringLiteral("freeCredits"), freeCreditsGranted);
+
+    return stats;
+}
+
+inline void Machine::resetStats() {
+    totalSpins = 0;
+    winningSpins = 0;
+    losingSpins = 0;
+    currentWinStreak = 0;
+    bestWinStreak = 0;
+    currentLossStreak = 0;
+    worstLossStreak = 0;
+    refillCount = 0;
+    totalBet = 0;
+    totalWon = 0;
+    biggestBet = 0;
+    biggestWin = 0;
+    freeCreditsGranted = 0;
+}
+
 inline QString Machine::balanceFilePath() const {
     const QString dir = QStandardPaths::writableLocation(
         QStandardPaths::AppDataLocation);
@@ -312,12 +394,14 @@ inline void Machine::loadBalance() {
 
     if (path.isEmpty()) {
         credits = START_CREDITS;
+        resetStats();
         return;
     }
 
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
         credits = START_CREDITS;
+        resetStats();
         saveBalance();
         return;
     }
@@ -325,19 +409,103 @@ inline void Machine::loadBalance() {
     QDataStream in(&file);
     quint32 magic = 0;
     quint32 version = 0;
+    in >> magic >> version;
+
+    if (in.status() != QDataStream::Ok || magic != SAVE_MAGIC) {
+        credits = START_CREDITS;
+        resetStats();
+        saveBalance();
+        return;
+    }
+
+    // Старый формат: хранил только баланс. Кредиты сохраняем,
+    // статистику начинаем с нуля и сразу пишем новый формат.
+    if (version == 1) {
+        qint32 savedCredits = 0;
+        in >> savedCredits;
+
+        if (in.status() != QDataStream::Ok || savedCredits <= 0)
+            credits = START_CREDITS;
+        else
+            credits = savedCredits;
+
+        resetStats();
+        saveBalance();
+        return;
+    }
+
+    if (version != SAVE_VERSION) {
+        credits = START_CREDITS;
+        resetStats();
+        saveBalance();
+        return;
+    }
+
     qint32 savedCredits = 0;
-    in >> magic >> version >> savedCredits;
+    qint32 savedTotalSpins = 0;
+    qint32 savedWinningSpins = 0;
+    qint32 savedLosingSpins = 0;
+    qint32 savedCurrentWinStreak = 0;
+    qint32 savedBestWinStreak = 0;
+    qint32 savedCurrentLossStreak = 0;
+    qint32 savedWorstLossStreak = 0;
+    qint32 savedRefillCount = 0;
+    qint64 savedTotalBet = 0;
+    qint64 savedTotalWon = 0;
+    qint64 savedBiggestBet = 0;
+    qint64 savedBiggestWin = 0;
+    qint64 savedFreeCreditsGranted = 0;
+
+    in >> savedCredits
+       >> savedTotalSpins
+       >> savedWinningSpins
+       >> savedLosingSpins
+       >> savedCurrentWinStreak
+       >> savedBestWinStreak
+       >> savedCurrentLossStreak
+       >> savedWorstLossStreak
+       >> savedRefillCount
+       >> savedTotalBet
+       >> savedTotalWon
+       >> savedBiggestBet
+       >> savedBiggestWin
+       >> savedFreeCreditsGranted;
 
     if (in.status() != QDataStream::Ok
-        || magic != SAVE_MAGIC
-        || version != SAVE_VERSION
-        || savedCredits <= 0) {
+        || savedCredits <= 0
+        || savedTotalSpins < 0
+        || savedWinningSpins < 0
+        || savedLosingSpins < 0
+        || savedCurrentWinStreak < 0
+        || savedBestWinStreak < 0
+        || savedCurrentLossStreak < 0
+        || savedWorstLossStreak < 0
+        || savedRefillCount < 0
+        || savedTotalBet < 0
+        || savedTotalWon < 0
+        || savedBiggestBet < 0
+        || savedBiggestWin < 0
+        || savedFreeCreditsGranted < 0) {
         credits = START_CREDITS;
+        resetStats();
         saveBalance();
         return;
     }
 
     credits = savedCredits;
+    totalSpins = savedTotalSpins;
+    winningSpins = savedWinningSpins;
+    losingSpins = savedLosingSpins;
+    currentWinStreak = savedCurrentWinStreak;
+    bestWinStreak = savedBestWinStreak;
+    currentLossStreak = savedCurrentLossStreak;
+    worstLossStreak = savedWorstLossStreak;
+    refillCount = savedRefillCount;
+    totalBet = savedTotalBet;
+    totalWon = savedTotalWon;
+    biggestBet = savedBiggestBet;
+    biggestWin = savedBiggestWin;
+    freeCreditsGranted = savedFreeCreditsGranted;
 }
 
 inline void Machine::saveBalance() {
@@ -353,7 +521,21 @@ inline void Machine::saveBalance() {
     }
 
     QDataStream out(&file);
-    out << SAVE_MAGIC << SAVE_VERSION << static_cast<qint32>(credits);
+    out << SAVE_MAGIC << SAVE_VERSION
+        << static_cast<qint32>(credits)
+        << static_cast<qint32>(totalSpins)
+        << static_cast<qint32>(winningSpins)
+        << static_cast<qint32>(losingSpins)
+        << static_cast<qint32>(currentWinStreak)
+        << static_cast<qint32>(bestWinStreak)
+        << static_cast<qint32>(currentLossStreak)
+        << static_cast<qint32>(worstLossStreak)
+        << static_cast<qint32>(refillCount)
+        << static_cast<qint64>(totalBet)
+        << static_cast<qint64>(totalWon)
+        << static_cast<qint64>(biggestBet)
+        << static_cast<qint64>(biggestWin)
+        << static_cast<qint64>(freeCreditsGranted);
 
     if (!file.commit())
         qDebug() << "Cannot save balance to" << path;

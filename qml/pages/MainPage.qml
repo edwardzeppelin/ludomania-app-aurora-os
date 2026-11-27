@@ -20,7 +20,6 @@ Page {
 
         PullDownMenu {
             MenuItem { text: "О приложении"; onClicked: pageStack.push(Qt.resolvedUrl("AboutPage.qml")) }
-            MenuItem { text: "Настройки"; onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml")) }
             MenuItem { text: "Выход"; onClicked: Qt.quit() }
         }
 
@@ -62,13 +61,12 @@ Page {
 
                 model: ListModel {
                     ListElement { name: "Статистика"; icon: "image://theme/icon-m-stats" }
-                    ListElement { name: "Рейтинг"; icon: "image://theme/icon-m-favorite" }
-                    ListElement { name: "Достижения"; icon: "image://theme/icon-m-acknowledge" }
-                    ListElement { name: "Помощь"; icon: "image://theme/icon-m-question" }
                 }
 
                 delegate: BackgroundItem {
                     id: delegate
+
+                    onClicked: pageStack.push(Qt.resolvedUrl("StatisticsPage.qml"))
 
                     Row {
                         x: Theme.horizontalPageMargin

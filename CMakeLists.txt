@@ -22,6 +22,7 @@ set(SOURCES
     qml/pages/AboutPage.qml
     qml/pages/MainPage.qml
     qml/pages/GamePage.qml
+    qml/pages/StatisticsPage.qml
     src/main.cpp
     qml/components/AppTheme.qml
 )
