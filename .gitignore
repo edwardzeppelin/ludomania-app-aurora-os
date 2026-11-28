@@ -4,3 +4,4 @@ CMakeLists.txt.user*
 *.autosave
 .DS_Store
 Thumbs.db
+REPORT.md
